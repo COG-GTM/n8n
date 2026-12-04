@@ -37,7 +37,7 @@ export class CredentialsRepository extends Repository<CredentialsEntity> {
 
 		type Select = Array<keyof CredentialsEntity>;
 
-		const defaultRelations = ['shared', 'shared.project', 'shared.project.projectRelations'];
+		const defaultRelations = ['shared', 'shared.project'];
 		const defaultSelect: Select = ['id', 'name', 'type', 'isManaged', 'createdAt', 'updatedAt'];
 
 		if (!listQueryOptions) return { select: defaultSelect, relations: defaultRelations };
@@ -52,7 +52,7 @@ export class CredentialsRepository extends Repository<CredentialsEntity> {
 			filter.type = Like(`%${filter.type}%`);
 		}
 
-		this.handleSharedFilters(listQueryOptions);
+		const filtersByProjectMember = this.handleSharedFilters(listQueryOptions);
 
 		if (filter) findManyOptions.where = filter;
 		if (select) findManyOptions.select = select;
@@ -65,7 +65,9 @@ export class CredentialsRepository extends Repository<CredentialsEntity> {
 
 		if (!findManyOptions.select) {
 			findManyOptions.select = defaultSelect;
-			findManyOptions.relations = defaultRelations;
+			findManyOptions.relations = filtersByProjectMember
+				? [...defaultRelations, 'shared.project.projectRelations']
+				: defaultRelations;
 		}
 
 		if (listQueryOptions.includeData) {
@@ -81,8 +83,8 @@ export class CredentialsRepository extends Repository<CredentialsEntity> {
 
 	private handleSharedFilters(
 		listQueryOptions?: ListQuery.Options & { includeData?: boolean },
-	): void {
-		if (!listQueryOptions?.filter) return;
+	): boolean {
+		if (!listQueryOptions?.filter) return false;
 
 		const { filter } = listQueryOptions;
 
@@ -116,7 +118,10 @@ export class CredentialsRepository extends Repository<CredentialsEntity> {
 				},
 			};
 			delete filter.user;
+			return true;
 		}
+
+		return false;
 	}
 
 	async getManyByIds(ids: string[], { withSharings } = { withSharings: false }) {
