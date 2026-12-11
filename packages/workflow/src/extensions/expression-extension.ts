@@ -17,6 +17,8 @@ import { objectExtensions } from './object-extensions';
 import { stringExtensions } from './string-extensions';
 import { checkIfValueDefinedOrThrow } from './utils';
 import { ExpressionExtensionError } from '../errors/expression-extension.error';
+import { ExpressionError } from '../errors/expression.error';
+import { isSafeExpressionProperty } from '../utils';
 
 const EXPRESSION_EXTENDER = 'extend';
 const EXPRESSION_EXTENDER_OPTIONAL = 'extendOptional';
@@ -454,6 +456,10 @@ interface FoundFunction {
 }
 
 function findExtendedFunction(input: unknown, functionName: string): FoundFunction | undefined {
+	if (typeof functionName !== 'string' || !isSafeExpressionProperty(functionName)) {
+		throw new ExpressionError(`Cannot access "${String(functionName)}" due to security concerns`);
+	}
+
 	// eslint-disable-next-line @typescript-eslint/no-restricted-types
 	let foundFunction: Function | undefined;
 	if (Array.isArray(input)) {

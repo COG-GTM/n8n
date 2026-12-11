@@ -49,6 +49,9 @@ setErrorHandler((error: Error) => {
 	if (isExpressionError(error)) throw error;
 });
 
+// Captured at load so an expression that reassigns these host built-ins cannot subvert the key guard
+const { create: objectCreate, defineProperty } = Object;
+
 export class Expression {
 	constructor(private readonly workflow: Workflow) {}
 
@@ -181,7 +184,10 @@ export class Expression {
 	}
 
 	static resolveWithoutWorkflow(expression: string, data: IDataObject = {}) {
-		return evaluateExpression(expression, data);
+		return evaluateExpression(
+			expression,
+			objectCreate(data, { [sanitizerName]: { value: sanitizer } }) as IDataObject,
+		);
 	}
 
 	/**
@@ -297,7 +303,8 @@ export class Expression {
 		data.extend = extend;
 		data.extendOptional = extendOptional;
 
-		data[sanitizerName] = sanitizer;
+		// Read-only and non-configurable so an expression cannot replace the key guard
+		defineProperty(data, sanitizerName, { value: sanitizer });
 
 		Object.assign(data, extendedFunctions);
 
