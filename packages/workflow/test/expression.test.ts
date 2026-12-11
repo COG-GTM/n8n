@@ -198,6 +198,9 @@ describe('Expression', () => {
 				).toThrowError(securityError);
 				expect(evaluate('={{ [1, 2][Object(Symbol.iterator)]().next().value }}')).toBe(1);
 				expect(
+					evaluate('={{ [1, 2][{ [Symbol.toPrimitive]: () => Symbol.iterator }]().next().value }}'),
+				).toBe(1);
+				expect(
 					evaluate(
 						"={{ (s => (s.valueOf = () => ({ toString: () => 'constructor' }), Math.max[s]))(Object(Symbol())) }}",
 					),

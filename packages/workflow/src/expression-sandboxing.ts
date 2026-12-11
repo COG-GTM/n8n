@@ -220,21 +220,14 @@ export const PrototypeSanitizer: ASTAfterHook = (ast, dataNode) => {
 	});
 };
 
-// eslint-disable-next-line @typescript-eslint/unbound-method -- always invoked with .call
-const symbolValueOf = Symbol.prototype.valueOf;
-
 /**
  * Runtime check for computed property keys. The key is coerced the same way a
  * property access would coerce it, and the coerced key is returned so a value
  * with a custom `toString` cannot resolve to a different name after the check.
  */
 export const sanitizer = (value: unknown): string | symbol => {
-	const key =
-		typeof value === 'symbol'
-			? value
-			: value instanceof Symbol
-				? symbolValueOf.call(value)
-				: String(value);
+	// A computed key in an object literal converts the value with the engine's own ToPropertyKey, exactly once
+	const key = Reflect.ownKeys({ [value as PropertyKey]: 0 })[0];
 	if (typeof key === 'string' && !isSafeExpressionProperty(key)) {
 		throw new ExpressionError(`Cannot access "${key}" due to security concerns`);
 	}
