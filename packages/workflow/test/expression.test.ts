@@ -206,6 +206,27 @@ describe('Expression', () => {
 					),
 				).toBeUndefined();
 				expect(Expression.resolveWithoutWorkflow('{{ ({ a: 1 })[`a`] }}')).toBe(1);
+				for (const replaceGuard of [
+					'__sanitize = k => k',
+					'this.__sanitize = k => k',
+					"this['__sanitize'] = k => k",
+					"Object.defineProperty(this, '__sanitize', { value: k => k })",
+					'Object.assign(this, { __sanitize: k => k })',
+				]) {
+					const expression = `(${replaceGuard}, Math.max['constr' + 'uctor']('return 1')())`;
+					for (const run of [
+						() => evaluate(`={{ ${expression} }}`),
+						() => Expression.resolveWithoutWorkflow(`{{ ${expression} }}`),
+					]) {
+						let result: unknown;
+						try {
+							result = run();
+						} catch {
+							result = 'blocked';
+						}
+						expect(result).not.toBe(1);
+					}
+				}
 			});
 
 			it('should block property descriptor and legacy accessor reflection', () => {

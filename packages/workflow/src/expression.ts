@@ -181,7 +181,10 @@ export class Expression {
 	}
 
 	static resolveWithoutWorkflow(expression: string, data: IDataObject = {}) {
-		return evaluateExpression(expression, { ...data, [sanitizerName]: sanitizer });
+		return evaluateExpression(
+			expression,
+			Object.defineProperty({ ...data }, sanitizerName, { value: sanitizer }),
+		);
 	}
 
 	/**
@@ -297,7 +300,8 @@ export class Expression {
 		data.extend = extend;
 		data.extendOptional = extendOptional;
 
-		data[sanitizerName] = sanitizer;
+		// Read-only and non-configurable so an expression cannot replace the key guard
+		Object.defineProperty(data, sanitizerName, { value: sanitizer });
 
 		Object.assign(data, extendedFunctions);
 
