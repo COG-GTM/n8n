@@ -109,6 +109,12 @@ export const DollarSignValidator: ASTAfterHook = (ast, _dataNode) => {
 							return;
 						}
 					}
+					// StrictFunctionSanitizer moves the expression into the argument of a return statement
+					if ('type' in gpNode && gpNode.type === 'ReturnStatement' && 'argument' in gpNode) {
+						if (isValidDollarPropertyAccess(gpNode.argument)) {
+							return;
+						}
+					}
 				}
 			}
 
@@ -220,7 +226,8 @@ export const PrototypeSanitizer: ASTAfterHook = (ast, dataNode) => {
  * with a custom `toString` cannot resolve to a different name after the check.
  */
 export const sanitizer = (value: unknown): string | symbol => {
-	const key = typeof value === 'symbol' ? value : String(value);
+	const key =
+		typeof value === 'symbol' ? value : value instanceof Symbol ? value.valueOf() : String(value);
 	if (typeof key === 'string' && !isSafeExpressionProperty(key)) {
 		throw new ExpressionError(`Cannot access "${key}" due to security concerns`);
 	}
