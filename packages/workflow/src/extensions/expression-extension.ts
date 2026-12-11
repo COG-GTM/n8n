@@ -456,6 +456,10 @@ interface FoundFunction {
 }
 
 function findExtendedFunction(input: unknown, functionName: string): FoundFunction | undefined {
+	if (typeof functionName !== 'string' || !isSafeExpressionProperty(functionName)) {
+		throw new ExpressionError(`Cannot access "${String(functionName)}" due to security concerns`);
+	}
+
 	// eslint-disable-next-line @typescript-eslint/no-restricted-types
 	let foundFunction: Function | undefined;
 	if (Array.isArray(input)) {
@@ -480,10 +484,6 @@ function findExtendedFunction(input: unknown, functionName: string): FoundFuncti
 
 	// Look for generic or builtin
 	if (!foundFunction) {
-		if (typeof functionName !== 'string' || !isSafeExpressionProperty(functionName)) {
-			throw new ExpressionError(`Cannot access "${String(functionName)}" due to security concerns`);
-		}
-
 		// eslint-disable-next-line @typescript-eslint/no-explicit-any
 		const inputAny: any = input;
 		// This is likely a builtin we're implementing for another type
