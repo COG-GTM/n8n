@@ -220,6 +220,7 @@ export const PrototypeSanitizer: ASTAfterHook = (ast, dataNode) => {
 	});
 };
 
+// eslint-disable-next-line @typescript-eslint/unbound-method -- always invoked with .call
 const symbolValueOf = Symbol.prototype.valueOf;
 
 /**
