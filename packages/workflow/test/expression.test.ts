@@ -7,6 +7,7 @@ import { baseFixtures } from './ExpressionFixtures/base';
 import type { ExpressionTestEvaluation, ExpressionTestTransform } from './ExpressionFixtures/base';
 import * as Helpers from './helpers';
 import { ExpressionError } from '../src/errors/expression.error';
+import { Expression } from '../src/expression';
 import { extendSyntax } from '../src/extensions/expression-extension';
 import type { INodeExecutionData } from '../src/interfaces';
 import { Workflow } from '../src/workflow';
@@ -195,6 +196,8 @@ describe('Expression', () => {
 				expect(() =>
 					evaluate("={{ (({ ['constr' + 'uctor']: f }) => f('return 1')())(Math.max) }}"),
 				).toThrowError(securityError);
+				expect(evaluate('={{ [1, 2][Object(Symbol.iterator)]().next().value }}')).toBe(1);
+				expect(Expression.resolveWithoutWorkflow('{{ ({ a: 1 })[`a`] }}')).toBe(1);
 			});
 
 			it('should block property descriptor and legacy accessor reflection', () => {
@@ -223,6 +226,9 @@ describe('Expression', () => {
 				expect(() =>
 					evaluate("={{ extend(Object, 'getOwnPropertyDescriptor', [Object, 'getPrototypeOf']) }}"),
 				).toThrowError(securityError);
+				expect(() => evaluate("={{ extend([], '__lookupGetter__', ['length']) }}")).toThrowError(
+					securityError,
+				);
 			});
 
 			it('should not expose the real global object as `this` in nested functions', () => {
@@ -233,6 +239,7 @@ describe('Expression', () => {
 					evaluate('={{ (() => { function f() { return this.process } return f() })() }}'),
 				).toBeUndefined();
 				expect(evaluate('={{ ({ a: 1, f() { return this.a } }).f() }}')).toBe(1);
+				expect(evaluate("={{ Math[(function () { return 'max' })()].$ }}")).toBeUndefined();
 				expect(() => evaluate('={{ $json.process.mainModule }}')).toThrowError(securityError);
 			});
 		});
