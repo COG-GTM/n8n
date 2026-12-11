@@ -197,6 +197,11 @@ describe('Expression', () => {
 					evaluate("={{ (({ ['constr' + 'uctor']: f }) => f('return 1')())(Math.max) }}"),
 				).toThrowError(securityError);
 				expect(evaluate('={{ [1, 2][Object(Symbol.iterator)]().next().value }}')).toBe(1);
+				expect(
+					evaluate(
+						"={{ (s => (s.valueOf = () => ({ toString: () => 'constructor' }), Math.max[s]))(Object(Symbol())) }}",
+					),
+				).toBeUndefined();
 				expect(Expression.resolveWithoutWorkflow('{{ ({ a: 1 })[`a`] }}')).toBe(1);
 			});
 

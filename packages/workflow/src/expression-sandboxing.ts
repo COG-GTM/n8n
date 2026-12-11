@@ -220,6 +220,8 @@ export const PrototypeSanitizer: ASTAfterHook = (ast, dataNode) => {
 	});
 };
 
+const symbolValueOf = Symbol.prototype.valueOf;
+
 /**
  * Runtime check for computed property keys. The key is coerced the same way a
  * property access would coerce it, and the coerced key is returned so a value
@@ -227,7 +229,11 @@ export const PrototypeSanitizer: ASTAfterHook = (ast, dataNode) => {
  */
 export const sanitizer = (value: unknown): string | symbol => {
 	const key =
-		typeof value === 'symbol' ? value : value instanceof Symbol ? value.valueOf() : String(value);
+		typeof value === 'symbol'
+			? value
+			: value instanceof Symbol
+				? symbolValueOf.call(value)
+				: String(value);
 	if (typeof key === 'string' && !isSafeExpressionProperty(key)) {
 		throw new ExpressionError(`Cannot access "${key}" due to security concerns`);
 	}
