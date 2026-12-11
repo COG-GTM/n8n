@@ -17,6 +17,8 @@ import { objectExtensions } from './object-extensions';
 import { stringExtensions } from './string-extensions';
 import { checkIfValueDefinedOrThrow } from './utils';
 import { ExpressionExtensionError } from '../errors/expression-extension.error';
+import { ExpressionError } from '../errors/expression.error';
+import { isSafeExpressionProperty } from '../utils';
 
 const EXPRESSION_EXTENDER = 'extend';
 const EXPRESSION_EXTENDER_OPTIONAL = 'extendOptional';
@@ -478,6 +480,10 @@ function findExtendedFunction(input: unknown, functionName: string): FoundFuncti
 
 	// Look for generic or builtin
 	if (!foundFunction) {
+		if (typeof functionName !== 'string' || !isSafeExpressionProperty(functionName)) {
+			throw new ExpressionError(`Cannot access "${String(functionName)}" due to security concerns`);
+		}
+
 		// eslint-disable-next-line @typescript-eslint/no-explicit-any
 		const inputAny: any = input;
 		// This is likely a builtin we're implementing for another type

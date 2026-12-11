@@ -1,7 +1,7 @@
-import { type ASTAfterHook, astBuilders as b, astVisit } from '@n8n/tournament';
+import { type ASTAfterHook, type ASTBeforeHook, astBuilders as b, astVisit } from '@n8n/tournament';
 
 import { ExpressionError } from './errors';
-import { isSafeObjectProperty } from './utils';
+import { isSafeExpressionProperty } from './utils';
 
 export const sanitizerName = '__sanitize';
 const sanitizerIdentifier = b.identifier(sanitizerName);
@@ -118,6 +118,54 @@ export const DollarSignValidator: ASTAfterHook = (ast, _dataNode) => {
 	});
 };
 
+const isPlainLiteralKey = (node: { type: string; value?: unknown }) =>
+	node.type === 'StringLiteral' ||
+	node.type === 'NumericLiteral' ||
+	(node.type === 'Literal' && (typeof node.value === 'string' || typeof node.value === 'number'));
+
+const assertSafeStaticKey = (key: unknown) => {
+	if (!isSafeExpressionProperty(String(key))) {
+		throw new ExpressionError(`Cannot access "${String(key)}" due to security concerns`);
+	}
+};
+
+/**
+ * Compiles every expression containing a non-arrow function in strict mode, so a
+ * function called without a receiver gets `this === undefined` instead of the host
+ * `globalThis`. The expression is wrapped in an arrow function, which keeps the
+ * lexical `this` (the expression data) and `arguments` unchanged.
+ */
+export const StrictFunctionSanitizer: ASTBeforeHook = (ast) => {
+	let hasNonArrowFunction = false;
+	astVisit(ast, {
+		visitFunction(path) {
+			if (path.node.type !== 'ArrowFunctionExpression') {
+				hasNonArrowFunction = true;
+				return false;
+			}
+			this.traverse(path);
+			return undefined;
+		},
+	});
+	if (!hasNonArrowFunction) return;
+
+	for (const statement of ast.program.body) {
+		if (statement.type !== 'ExpressionStatement') continue;
+		// eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+		statement.expression = b.callExpression(
+			b.arrowFunctionExpression(
+				[],
+				b.blockStatement([
+					b.expressionStatement(b.literal('use strict')),
+					// eslint-disable-next-line @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-explicit-any
+					b.returnStatement(statement.expression as any),
+				]),
+			),
+			[],
+		) as any; // eslint-disable-line @typescript-eslint/no-explicit-any
+	}
+};
+
 export const PrototypeSanitizer: ASTAfterHook = (ast, dataNode) => {
 	astVisit(ast, {
 		visitMemberExpression(path) {
@@ -131,40 +179,50 @@ export const PrototypeSanitizer: ASTAfterHook = (ast, dataNode) => {
 					);
 				}
 
-				if (!isSafeObjectProperty(node.property.name)) {
-					throw new ExpressionError(
-						`Cannot access "${node.property.name}" due to security concerns`,
-					);
-				}
-			} else if (node.property.type === 'StringLiteral' || node.property.type === 'Literal') {
+				assertSafeStaticKey(node.property.name);
+			} else if (isPlainLiteralKey(node.property)) {
 				// Check any static strings against our forbidden list
-				if (!isSafeObjectProperty(node.property.value as string)) {
-					throw new ExpressionError(
-						`Cannot access "${node.property.value as string}" due to security concerns`,
-					);
+				assertSafeStaticKey((node.property as { value: unknown }).value);
+			} else {
+				// Not a plain literal (e.g. a template literal or any other expression),
+				// so the resolved key has to be checked at runtime
+				// eslint-disable-next-line @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment
+				node.property = b.callExpression(b.memberExpression(dataNode, sanitizerIdentifier), [
+					// eslint-disable-next-line @typescript-eslint/no-explicit-any
+					node.property as any,
+				]) as any; // eslint-disable-line @typescript-eslint/no-explicit-any
+			}
+		},
+		visitObjectPattern(path) {
+			this.traverse(path);
+			for (const property of path.node.properties) {
+				if (property.type !== 'Property' && property.type !== 'ObjectProperty') continue;
+				if (!property.computed && property.key.type === 'Identifier') {
+					assertSafeStaticKey(property.key.name);
+				} else if (isPlainLiteralKey(property.key)) {
+					assertSafeStaticKey((property.key as { value: unknown }).value);
+				} else {
+					property.computed = true;
+					// eslint-disable-next-line @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment
+					property.key = b.callExpression(b.memberExpression(dataNode, sanitizerIdentifier), [
+						// eslint-disable-next-line @typescript-eslint/no-explicit-any
+						property.key as any,
+					]) as any; // eslint-disable-line @typescript-eslint/no-explicit-any
 				}
-			} else if (!node.property.type.endsWith('Literal')) {
-				// This isn't a literal value, so we need to wrap it
-				path.replace(
-					b.memberExpression(
-						// eslint-disable-next-line @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-explicit-any
-						node.object as any,
-						// eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-						b.callExpression(b.memberExpression(dataNode, sanitizerIdentifier), [
-							// eslint-disable-next-line @typescript-eslint/no-explicit-any
-							node.property as any,
-						]),
-						true,
-					),
-				);
 			}
 		},
 	});
 };
 
-export const sanitizer = (value: unknown): unknown => {
-	if (!isSafeObjectProperty(value as string)) {
-		throw new ExpressionError(`Cannot access "${value as string}" due to security concerns`);
+/**
+ * Runtime check for computed property keys. The key is coerced the same way a
+ * property access would coerce it, and the coerced key is returned so a value
+ * with a custom `toString` cannot resolve to a different name after the check.
+ */
+export const sanitizer = (value: unknown): string | symbol => {
+	const key = typeof value === 'symbol' ? value : String(value);
+	if (typeof key === 'string' && !isSafeExpressionProperty(key)) {
+		throw new ExpressionError(`Cannot access "${key}" due to security concerns`);
 	}
-	return value;
+	return key;
 };

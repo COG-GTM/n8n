@@ -335,6 +335,26 @@ export function hasKey<T extends PropertyKey>(value: unknown, key: T): value is 
 const unsafeObjectProperties = new Set(['__proto__', 'prototype', 'constructor', 'getPrototypeOf']);
 
 /**
+ * Names that reach the host `Function`/`globalThis` from inside the expression sandbox:
+ * property descriptor reflection, legacy accessor helpers, and Node.js loader internals.
+ * Kept separate from `unsafeObjectProperties` so data keys with these names are still
+ * copied by `setSafeObjectProperty`.
+ */
+const unsafeExpressionProperties = new Set([
+	...unsafeObjectProperties,
+	'getOwnPropertyDescriptor',
+	'getOwnPropertyDescriptors',
+	'__lookupGetter__',
+	'__lookupSetter__',
+	'__defineGetter__',
+	'__defineSetter__',
+	'mainModule',
+	'binding',
+	'_linkedBinding',
+	'_load',
+]);
+
+/**
  * Checks if a property key is safe to use on an object, preventing prototype pollution.
  * setting untrusted properties can alter the object's prototype chain and introduce vulnerabilities.
  *
@@ -342,6 +362,13 @@ const unsafeObjectProperties = new Set(['__proto__', 'prototype', 'constructor',
  */
 export function isSafeObjectProperty(property: string) {
 	return !unsafeObjectProperties.has(property);
+}
+
+/**
+ * Checks if a property name may be accessed from an expression.
+ */
+export function isSafeExpressionProperty(property: string) {
+	return !unsafeExpressionProperties.has(property);
 }
 
 /**

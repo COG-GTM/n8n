@@ -172,6 +172,70 @@ describe('Expression', () => {
 
 			expect(testFn).not.toHaveBeenCalled();
 		});
+
+		describe('sandbox escapes to the Function constructor', () => {
+			const securityError = /due to security concerns/;
+
+			it('should check template literal, non-string and destructured property keys', () => {
+				expect(() => evaluate("={{ Math.max[`constructor`]('return 1')() }}")).toThrowError(
+					securityError,
+				);
+				expect(() => evaluate("={{ Math.max?.[`constructor`]('return 1')() }}")).toThrowError(
+					securityError,
+				);
+				expect(() => evaluate("={{ Math.max[['constructor']]('return 1')() }}")).toThrowError(
+					securityError,
+				);
+				expect(() =>
+					evaluate("={{ Math.max[{ toString: () => 'constructor' }]('return 1')() }}"),
+				).toThrowError(securityError);
+				expect(() =>
+					evaluate("={{ (({ constructor: f }) => f('return 1')())(Math.max) }}"),
+				).toThrowError(securityError);
+				expect(() =>
+					evaluate("={{ (({ ['constr' + 'uctor']: f }) => f('return 1')())(Math.max) }}"),
+				).toThrowError(securityError);
+			});
+
+			it('should block property descriptor and legacy accessor reflection', () => {
+				expect(() =>
+					evaluate(
+						"={{ Object.getOwnPropertyDescriptor(Object.getOwnPropertyDescriptor(Object, 'getPrototypeOf').value(parseInt), 'constructor').value('return 1')() }}",
+					),
+				).toThrowError(securityError);
+				expect(() =>
+					evaluate(
+						"={{ Object.getOwnPropertyDescriptors(Object.__lookupGetter__('__proto__').call(parseInt))['constr' + 'uctor'].value('return 1')() }}",
+					),
+				).toThrowError(securityError);
+				expect(() =>
+					evaluate("={{ ({}).__lookupGetter__('__proto__').call(parseInt) }}"),
+				).toThrowError(securityError);
+			});
+
+			it('should block unsafe function names in extend() and extendOptional()', () => {
+				expect(() =>
+					evaluate("={{ extend(parseInt, 'constructor', ['return 1'])() }}"),
+				).toThrowError(securityError);
+				expect(() =>
+					evaluate("={{ extendOptional(parseInt, 'constructor')('return 1')() }}"),
+				).toThrowError(securityError);
+				expect(() =>
+					evaluate("={{ extend(Object, 'getOwnPropertyDescriptor', [Object, 'getPrototypeOf']) }}"),
+				).toThrowError(securityError);
+			});
+
+			it('should not expose the real global object as `this` in nested functions', () => {
+				expect(evaluate('={{ (function () { return this.process })() }}')).toBeUndefined();
+				expect(evaluate('={{ [1].map(function () { return this.process })[0] }}')).toBeUndefined();
+				expect(evaluate('={{ (function () { return this.process }).call(null) }}')).toBeUndefined();
+				expect(
+					evaluate('={{ (() => { function f() { return this.process } return f() })() }}'),
+				).toBeUndefined();
+				expect(evaluate('={{ ({ a: 1, f() { return this.a } }).f() }}')).toBe(1);
+				expect(() => evaluate('={{ $json.process.mainModule }}')).toThrowError(securityError);
+			});
+		});
 	});
 
 	describe('Test all expression value fixtures', () => {
