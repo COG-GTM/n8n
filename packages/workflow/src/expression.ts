@@ -181,7 +181,7 @@ export class Expression {
 	}
 
 	static resolveWithoutWorkflow(expression: string, data: IDataObject = {}) {
-		return evaluateExpression(expression, data);
+		return evaluateExpression(expression, { ...data, [sanitizerName]: sanitizer });
 	}
 
 	/**
