@@ -206,6 +206,23 @@ describe('Expression', () => {
 					),
 				).toBeUndefined();
 				expect(Expression.resolveWithoutWorkflow('{{ ({ a: 1 })[`a`] }}')).toBe(1);
+				expect(Expression.resolveWithoutWorkflow('{{ a }}', Object.create({ a: 1 }))).toBe(1);
+
+				const { defineProperty } = Object;
+				try {
+					evaluate(
+						"={{ (Object.defineProperty = (d => (o, k, desc) => (k === '__sanitize' ? ((o[k] = v => v), o) : d(o, k, desc)))(Object.defineProperty), 1) }}",
+					);
+					let result: unknown;
+					try {
+						result = evaluate("={{ Math.max['constr' + 'uctor']('return 1')() }}");
+					} catch {
+						result = 'blocked';
+					}
+					expect(result).not.toBe(1);
+				} finally {
+					Object.defineProperty = defineProperty;
+				}
 				for (const replaceGuard of [
 					'__sanitize = k => k',
 					'this.__sanitize = k => k',

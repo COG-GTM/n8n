@@ -220,6 +220,8 @@ export const PrototypeSanitizer: ASTAfterHook = (ast, dataNode) => {
 	});
 };
 
+const { ownKeys } = Reflect;
+
 /**
  * Runtime check for computed property keys. The key is coerced the same way a
  * property access would coerce it, and the coerced key is returned so a value
@@ -227,7 +229,7 @@ export const PrototypeSanitizer: ASTAfterHook = (ast, dataNode) => {
  */
 export const sanitizer = (value: unknown): string | symbol => {
 	// A computed key in an object literal converts the value with the engine's own ToPropertyKey, exactly once
-	const key = Reflect.ownKeys({ [value as PropertyKey]: 0 })[0];
+	const key = ownKeys({ [value as PropertyKey]: 0 })[0];
 	if (typeof key === 'string' && !isSafeExpressionProperty(key)) {
 		throw new ExpressionError(`Cannot access "${key}" due to security concerns`);
 	}
